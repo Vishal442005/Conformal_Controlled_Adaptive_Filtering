@@ -3,15 +3,20 @@ from collections import deque
 
 class RunningScaleEstimator:
     """
-    Tracks running error scale s(n) via exponentially weighted RMS of past errors.
+    Tracks running error scale s(n) via exponentially weighted RMS of
+    Winsorized past errors to prevent single-sample impulsive outliers
+    from inflating the conformal normalization scale.
     """
-    def __init__(self, beta: float = 0.95, eps: float = 1e-4):
+    def __init__(self, beta: float = 0.96, eps: float = 1e-4, win_clip: float = 2.0):
         self.beta = beta
         self.eps = eps
+        self.win_clip = win_clip
         self.var_est = 1.0
 
     def update(self, e: float) -> float:
-        self.var_est = self.beta * self.var_est + (1.0 - self.beta) * (e ** 2)
+        s_prev = float(np.sqrt(self.var_est) + self.eps)
+        e_w = float(np.clip(e, -self.win_clip * s_prev, self.win_clip * s_prev))
+        self.var_est = self.beta * self.var_est + (1.0 - self.beta) * (e_w ** 2)
         return float(np.sqrt(self.var_est) + self.eps)
 
     def current_scale(self) -> float:
@@ -19,24 +24,28 @@ class RunningScaleEstimator:
 
 class CCAF:
     """
-    Conformal-Controlled Adaptive Filter (CCAF 2.0)
+    Conformal-Controlled Adaptive Filter (CCAF-DB)
     Combines:
       1. Conformal prediction interval output with distribution-free long-run coverage guarantees.
       2. Closed-loop step-size control driven by the ACI miscoverage state.
-      3. Dead-band hysteresis controller (tau) to eliminate steady-state misadjustment tax.
-      4. Strictly causal (a-priori) scale estimation to prevent outlier masking.
+      3. Thresholded leaky peak-hold dead-band governor (tau, c_thresh, lam_hold) to suppress
+         steady-state misadjustment while holding burst mode through full re-convergence.
+      4. Huber-clipped residual update in stationary/outlier mode + Winsorized causal scale.
     """
     def __init__(
         self,
         num_taps: int,
         alpha: float = 0.10,          # Nominal error rate (1 - alpha coverage, e.g. 90%)
         gamma: float = 0.02,          # ACI adaptation step size
-        window_size: int = 200,       # Calibration buffer length for quantile
+        window_size: int = 100,       # Calibration buffer length for quantile
         mu_min: float = 0.05,         # Floor step-size for stationary low EMSE
-        mu_max: float = 0.80,         # Ceiling step-size for fast tracking (bounded < 2)
+        mu_max: float = 1.00,         # Ceiling step-size for fast tracking (bounded < 2)
         p: float = 1.0,               # Control shaping exponent
-        tau: float = 0.02,            # Dead-band threshold: suppresses false-alarm step-size inflation
-        beta_scale: float = 0.95,     # Scale smoothing factor
+        tau: float = 0.05,            # Dead-band threshold: suppresses false-alarm step-size inflation
+        beta_scale: float = 0.96,     # Scale smoothing factor
+        kappa_huber: float = 1.5,     # Huber residual clipping factor in stationary/outlier regime
+        lam_hold: float = 0.992,      # Leaky peak-hold decay factor for tracking burst completion
+        c_thresh: float = 0.40,       # Minimum deficit ratio to latch tracking burst hold
         eps: float = 1e-6
     ):
         self.num_taps = num_taps
@@ -47,6 +56,9 @@ class CCAF:
         self.mu_max = mu_max
         self.p = p
         self.tau = tau
+        self.kappa_huber = kappa_huber
+        self.lam_hold = lam_hold
+        self.c_thresh = c_thresh
         self.eps = eps
 
         # Internal states
@@ -56,6 +68,7 @@ class CCAF:
         self.score_buffer = deque(maxlen=window_size)
         self.recent_scale = 1.0
         self.prev_miss = 0.0
+        self.c_hold = 0.0
 
     def predict(self, u: np.ndarray):
         """
@@ -115,16 +128,21 @@ class CCAF:
         # 4. ACI update recursion: a_{n+1} = a_n + gamma * (alpha - m_n)
         self.a_n = float(np.clip(self.a_n + self.gamma * (self.alpha - m_n), 0.001, 0.999))
 
-        # 5. Coverage-driven step-size control with Dead-Band Hysteresis
-        # In steady state, stochastic 10% misses keep (alpha - a_n) <= tau, so c_n = 0 and mu_n = mu_min.
-        # Upon non-stationary plant disruptions, misses accumulate, (alpha - a_n) > tau, elevating mu_n.
+        # 5. Coverage-driven step-size control with Thresholded Leaky Peak-Hold Dead-Band
         raw_deficit = (self.alpha - self.a_n - self.tau) / max(self.alpha - self.tau, 1e-6)
         c_n = float(np.clip(raw_deficit, 0.0, 1.0))
-        mu_n = self.mu_min + (self.mu_max - self.mu_min) * (c_n ** self.p)
+        if c_n >= self.c_thresh:
+            self.c_hold = max(c_n, self.lam_hold * self.c_hold)
+        else:
+            self.c_hold = self.lam_hold * self.c_hold
+        if self.c_hold < 0.05:
+            self.c_hold = 0.0
+        mu_n = self.mu_min + (self.mu_max - self.mu_min) * (self.c_hold ** self.p)
 
-        # 6. NLMS weight update
+        # 6. Huber-clipped NLMS weight update (relaxed during active tracking burst)
+        e_eff = e if self.c_hold > 0.2 else float(np.clip(e, -self.kappa_huber * s_causal, self.kappa_huber * s_causal))
         norm_sq = float(np.dot(u, u))
-        self.w = self.w + (mu_n * e / (norm_sq + self.eps)) * u
+        self.w = self.w + (mu_n * e_eff / (norm_sq + self.eps)) * u
 
         # 7. Measurement update for running scale (for next iteration n+1)
         s_next = self.scale_est.update(e)
@@ -184,7 +202,7 @@ class DecoupledACINLMS(CCAF):
     but the step size is FIXED at mu_fixed (no closed loop feedback).
     """
     def __init__(self, num_taps: int, mu_fixed: float = 0.05, **kwargs):
-        super().__init__(num_taps, mu_min=mu_fixed, mu_max=mu_fixed, tau=0.0, **kwargs)
+        super().__init__(num_taps, mu_min=mu_fixed, mu_max=mu_fixed, tau=0.0, kappa_huber=1e9, **kwargs)
 
     def update(self, u: np.ndarray, d: float):
         res = super().update(u, d)

@@ -99,3 +99,4 @@ Thumbs.db
 uber-apk-signer.jar
 android_app/uber-apk-signer.jar
 *.idsig
+*.class

@@ -155,5 +155,49 @@ def run_air_aec_benchmark():
     plt.close()
     print(f"\n[SAVED] Benchmark plot saved to: {out_file}")
 
+def run_air_doubletalk_benchmark():
+    """Evaluate Aachen AIR 1.4 AEC under an unflagged near-end double-talk burst."""
+    print("\n" + "=" * 75)
+    print("RUNNING AACHEN AIR 1.4 ACOUSTIC DOUBLE-TALK BENCHMARK")
+    print("=" * 75)
+    air_dir = os.path.abspath("data/air/AIR_1_4")
+    air_file_1 = os.path.join(air_dir, "air_binaural_aula_carolina_0_1_1_90_3.mat")
+    num_taps, num_samples, dt_start, dt_end = 64, 15000, 7500, 10500
+    data = generate_aec_simulation_data(
+        air_path_initial=air_file_1,
+        air_path_changed=air_file_1,
+        num_samples=num_samples,
+        num_taps=num_taps,
+        snr_db=25.0,
+        change_sample=num_samples,
+        seed=101
+    )
+    U, d_echo, W_opt = data["U"], data["d"].copy(), data["W_opt"]
+    rng = np.random.default_rng(2026)
+    near_end = np.zeros(num_samples)
+    # Speech-like AR(1) near-end burst during [7500, 10500]
+    s_buf = 0.0
+    for n in range(dt_start, dt_end):
+        s_buf = 0.85 * s_buf + rng.normal(0.0, 0.6)
+        near_end[n] = s_buf
+    d_dt = d_echo + near_end
+
+    filters = {
+        "NLMS (fast mu=0.5)": NLMSFilter(num_taps=num_taps, mu=0.5),
+        "Kwong VSS-LMS": KwongJohnstonVSSLMS(num_taps=num_taps, alpha=0.97, gamma=0.005, mu_min=0.01, mu_max=0.5),
+        "Benesty NP-VSS": BenestyNPVSSNLMS(num_taps=num_taps),
+        "Convex Combination": ConvexCombinationNLMS(num_taps=num_taps, mu_fast=0.5, mu_slow=0.05),
+        "Decoupled ACI-NLMS": DecoupledACINLMS(num_taps=num_taps, mu_fixed=0.05, alpha=0.10, gamma=0.02),
+        "Proposed CCAF-DB": CCAF(num_taps=num_taps, alpha=0.10, gamma=0.02, mu_min=0.05, mu_max=1.0, tau=0.05, p=1.0)
+    }
+
+    for name, f in filters.items():
+        res = f.run(U, d_dt)
+        msd_dt = float(np.mean(compute_msd(res["W_history"], W_opt)[dt_start:dt_end]))
+        msd_post = float(np.mean(compute_msd(res["W_history"], W_opt)[-1000:]))
+        cov_str = f" | Cov={compute_coverage(d_dt, res['y_lower'], res['y_upper'])*100:.2f}%" if "y_lower" in res else ""
+        print(f"  {name:<22}: DT MSD={msd_dt:+.2f} dB | Post-DT MSD={msd_post:+.2f} dB{cov_str}")
+
 if __name__ == "__main__":
     run_air_aec_benchmark()
+    run_air_doubletalk_benchmark()

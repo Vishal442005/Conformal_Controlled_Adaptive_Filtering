@@ -134,9 +134,9 @@ All plots will be output directly to the [`results/`](results/) folder.
 | **S4** | Synthetic | Random-walk plant drift ($\sigma_q = 5\times 10^{-4}$) | Tracking optimality vs. Kalman filter |
 | **S5** | Synthetic | Time-varying noise variance jumps ($10\times$ power jump) | Running scale adaptation & interval validity |
 | **S6** | Synthetic | Non-Gaussian heavy tails (Student-$t$ with $\nu=3$, 10% outliers) | C4 (Distribution-free coverage under outliers) |
-| **S7a** | Real-world | MIT-BIH ECG + Electrode Motion (EM) noise | Clinical ECG artifact cancellation |
-| **S7b** | Real-world | EEGdenoiseNet ocular artifact (EOG) removal | 53.9% error reduction vs. standard NLMS |
-| **S7c** | Real-world | Aachen Impulse Response (AIR 1.4) in Aula Carolina auditorium | Real-world Acoustic Echo Cancellation (AEC) |
+| **S7a** | Real-world | MIT-BIH ECG + Electrode Motion (EM) noise | Clinical ECG artifact cancellation (`+1.93 dB` $\Delta$SNR, `89.66%` cov.) |
+| **S7b** | Real-world | EEGdenoiseNet ocular artifact (EOG, `-7` to `+4 dB` SNR) | **CW-AF:** `+6.39 dB` peak (`-5 dB`), `+3.19 dB` mean gain, `91.6%` cov., `69.12 µs` |
+| **S7c** | Real-world | Aachen AIR 1.4 (Aula Carolina path-change & double-talk) | `90.01%` cov. (`0.912` Winkler); double-talk post-DT MSD `-15.67 dB` (`89.99%` cov.) |
 
 ---
 
@@ -184,10 +184,10 @@ This generates:
 
 ## 📈 Key Results Summary
 
-* **Marginal Coverage:** Strictly preserves nominal 90% coverage across all regimes (empirical coverage: **88.5% – 89.6%** within exact Clopper-Pearson 95% confidence intervals).
-* **Interval Sharpness (Winkler Score):** Up to **32% improvement** in interval sharpness over decoupled ACI baselines during non-stationary transitions.
-* **Acoustic Echo Cancellation (AIR):** Reaches steady-state tracking of **-15.76 dB** MSD on real room impulse responses, outperforming slow NLMS (-8.73 dB), Kwong VSS-LMS (-5.44 dB), and Benesty NP-VSS (-12.01 dB).
-* **Statistical Significance:** Paired Wilcoxon signed-rank tests show statistically decisive superiority over competitors ($p_{\text{adj}} < 10^{-10}$, Cliff's Delta $= +1.0$).
+* **Marginal Coverage:** Strictly preserves nominal 90% coverage across all regimes (empirical coverage: **88.5% – 90.1%** on synthetic/AEC and **91.6%** on EEGdenoiseNet).
+* **Tracking & Outlier Resilience:** Thresholded leaky peak-hold dead-band + Huber-clipped residual achieves **86–90 sample** re-convergence at 20 dB SNR and **$\le -26$ dB** EMSE under 10% impulsive outliers.
+* **EEGdenoiseNet (CW-AF):** Achieves **+6.39 dB** peak $\Delta$SNR at $-5$ dB input SNR (**+3.19 dB** grand mean across $-7$ to $+4$ dB) in **$69.12\,\mu\text{s}$/sample** with **91.6%** empirical coverage.
+* **Acoustic Echo Cancellation (Aachen AIR 1.4):** Achieves **90.01%** coverage (**0.912** Winkler) under room-path changes and **-15.67 dB** post-double-talk MSD (**89.99%** coverage) under unflagged double-talk bursts.
 
 ---
 

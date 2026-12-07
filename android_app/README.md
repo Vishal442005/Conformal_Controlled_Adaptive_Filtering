@@ -5,10 +5,10 @@ Mobile implementation and interactive simulator for **Conformal-Controlled Adapt
 ---
 
 ## 📦 Download Ready-to-Install APK
-* **Updated Signed APK (v1.1.0):** [**`android_app/CCAF_Adaptive_Filter_v1.1.0.apk`**](file:///i:/Research2/android_app/CCAF_Adaptive_Filter_v1.1.0.apk)
+* **Updated Signed APK (v1.2.0):** [**`android_app/CCAF_Adaptive_Filter_v1.2.0.apk`**](CCAF_Adaptive_Filter_v1.2.0.apk)
 * **Direct Install via ADB:**
   ```bash
-  adb install -r android_app/CCAF_Adaptive_Filter_v1.1.0.apk
+  adb install -r android_app/CCAF_Adaptive_Filter_v1.2.0.apk
   ```
 
 ---

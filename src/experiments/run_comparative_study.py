@@ -78,7 +78,7 @@ def run_comparative_study():
                 "Benesty NP-VSS": BenestyNPVSSNLMS(num_taps=num_taps),
                 "Convex Combination": ConvexCombinationNLMS(num_taps=num_taps, mu_fast=0.5, mu_slow=0.05),
                 "Decoupled ACI": DecoupledACINLMS(num_taps=num_taps, mu_fixed=0.05, alpha=0.10, gamma=0.02),
-                "Proposed CCAF-DB": CCAF(num_taps=num_taps, alpha=0.10, gamma=0.02, mu_min=0.05, mu_max=0.8, tau=0.03)
+                "Proposed CCAF-DB": CCAF(num_taps=num_taps, alpha=0.10, gamma=0.02, mu_min=0.05, mu_max=1.0, tau=0.05, p=1.0)
             }
 
             for name, f in filters.items():
@@ -150,7 +150,7 @@ def run_comparative_study():
                 "Benesty NP-VSS": BenestyNPVSSNLMS(num_taps=num_taps),
                 "Convex Combination": ConvexCombinationNLMS(num_taps=num_taps, mu_fast=0.5, mu_slow=0.05),
                 "Decoupled ACI": DecoupledACINLMS(num_taps=num_taps, mu_fixed=0.05, alpha=0.10, gamma=0.02),
-                "Proposed CCAF-DB": CCAF(num_taps=num_taps, alpha=0.10, gamma=0.02, mu_min=0.05, mu_max=0.8, tau=0.03)
+                "Proposed CCAF-DB": CCAF(num_taps=num_taps, alpha=0.10, gamma=0.02, mu_min=0.05, mu_max=1.0, tau=0.05, p=1.0)
             }
 
             for name, f in filters.items():
